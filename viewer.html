@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>eSpa Enclosure Assembly Viewer</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { 
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #1e1e2e; color: #cdd6f4; overflow: hidden;
+}
+#canvas-container { width: 100vw; height: 100vh; }
+canvas { display: block; }
+
+#controls {
+    position: fixed; top: 16px; left: 16px;
+    background: rgba(30, 30, 46, 0.92); backdrop-filter: blur(12px);
+    border: 1px solid #45475a; border-radius: 12px;
+    padding: 16px; min-width: 220px; z-index: 100;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+}
+#controls h2 {
+    font-size: 16px; font-weight: 700; margin-bottom: 12px;
+    color: #cba6f7; letter-spacing: 0.5px;
+}
+.layer {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 0; border-bottom: 1px solid #313244;
+    cursor: pointer; user-select: none;
+}
+.layer:last-child { border-bottom: none; }
+.layer:hover { background: rgba(69, 71, 90, 0.3); border-radius: 6px; }
+
+.layer input[type="checkbox"] { display: none; }
+.toggle {
+    width: 18px; height: 18px; border-radius: 4px;
+    border: 2px solid #585b70; display: flex;
+    align-items: center; justify-content: center;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+}
+.toggle.checked { border-color: currentColor; }
+.toggle.checked::after {
+    content: "✓"; font-size: 12px; font-weight: bold; color: currentColor;
+}
+
+.swatch {
+    width: 14px; height: 14px; border-radius: 3px;
+    flex-shrink: 0;
+}
+.layer-name { font-size: 13px; font-weight: 500; }
+
+.opacity-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 4px 0 0 28px;
+}
+.opacity-row label { font-size: 11px; color: #7f849c; min-width: 50px; }
+.opacity-row input[type="range"] {
+    flex: 1; height: 4px; -webkit-appearance: none;
+    background: #313244; border-radius: 2px; outline: none;
+}
+.opacity-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: #cba6f7; cursor: pointer;
+}
+
+#status {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: rgba(30, 30, 46, 0.85); backdrop-filter: blur(8px);
+    border: 1px solid #45475a; border-radius: 8px;
+    padding: 8px 16px; font-size: 12px; color: #7f849c; z-index: 100;
+}
+
+#explode-controls {
+    margin-top: 12px; padding-top: 12px; border-top: 1px solid #313244;
+}
+#explode-controls label { font-size: 12px; color: #a6adc8; }
+#explode-slider {
+    width: 100%; height: 4px; -webkit-appearance: none;
+    background: #313244; border-radius: 2px; outline: none;
+    margin-top: 6px;
+}
+#explode-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px;
+    border-radius: 50%; background: #f38ba8; cursor: pointer;
+}
+
+#collision-panel {
+    margin-top: 12px; padding-top: 12px; border-top: 1px solid #313244;
+}
+#collision-btn {
+    width: 100%; padding: 8px 12px; border: 1px solid #45475a;
+    border-radius: 6px; background: rgba(69, 71, 90, 0.4);
+    color: #cdd6f4; font-size: 12px; cursor: pointer;
+    transition: all 0.15s ease;
+}
+#collision-btn:hover { background: rgba(69, 71, 90, 0.7); }
+#collision-btn.running { opacity: 0.6; cursor: wait; }
+#collision-results {
+    margin-top: 8px; font-size: 11px; line-height: 1.5;
+    max-height: 150px; overflow-y: auto;
+}
+.collision-ok { color: #a6e3a1; }
+.collision-warn { color: #f38ba8; }
+.collision-info { color: #7f849c; }
+
+#collision-toggle-row {
+    display: flex; align-items: center; gap: 8px; margin-top: 6px;
+}
+#collision-toggle-row label { font-size: 11px; color: #7f849c; }
+#show-collisions {
+    width: 14px; height: 14px; accent-color: #f38ba8;
+}
+</style>
+</head>
+<body>
+
+<div id="controls">
+    <h2>🔧 Assembly Layers</h2>
+    
+    <div class="layer" data-layer="base" onclick="toggleLayer('base')">
+        <div class="toggle checked" id="toggle-base" style="color: #2563eb;">✓</div>
+        <div class="swatch" style="background: #2563eb;"></div>
+        <span class="layer-name">Enclosure Base</span>
+    </div>
+    <div class="opacity-row" id="opacity-base-row">
+        <label>Opacity</label>
+        <input type="range" min="10" max="100" value="40" oninput="setOpacity('base', this.value)">
+    </div>
+    
+    <div class="layer" data-layer="pcb" onclick="toggleLayer('pcb')">
+        <div class="toggle checked" id="toggle-pcb" style="color: #a6e3a1;">✓</div>
+        <div class="swatch" style="background: #a6e3a1;"></div>
+        <span class="layer-name">PCB Assembly</span>
+    </div>
+    <div class="opacity-row" id="opacity-pcb-row">
+        <label>Opacity</label>
+        <input type="range" min="10" max="100" value="100" oninput="setOpacity('pcb', this.value)">
+    </div>
+    
+    <div class="layer" data-layer="lid" onclick="toggleLayer('lid')">
+        <div class="toggle checked" id="toggle-lid" style="color: #f0f0f0;">✓</div>
+        <div class="swatch" style="background: #f0f0f0;"></div>
+        <span class="layer-name">Snap-fit Lid</span>
+    </div>
+    <div class="opacity-row" id="opacity-lid-row">
+        <label>Opacity</label>
+        <input type="range" min="10" max="100" value="40" oninput="setOpacity('lid', this.value)">
+    </div>
+    
+    <div id="explode-controls">
+        <label>Explode View</label>
+        <input type="range" id="explode-slider" min="0" max="100" value="0" oninput="setExplode(this.value)">
+    </div>
+
+    <div id="collision-panel">
+        <button id="collision-btn" onclick="runCollisionCheck()">🔍 Check Collisions</button>
+        <div id="collision-toggle-row" style="display:none;">
+            <input type="checkbox" id="show-collisions" checked onchange="toggleCollisionViz(this.checked)">
+            <label for="show-collisions">Show collision points</label>
+        </div>
+        <div id="collision-results"></div>
+    </div>
+</div>
+
+<div id="status">Loading models...</div>
+<div id="canvas-container"></div>
+
+<!-- Three.js from CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+
+<script>
+// Scene setup
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1e1e2e);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(60, 40, 60);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+container.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.target.set(0, 17, 0);
+
+// Lighting
+const ambient = new THREE.AmbientLight(0x404060, 0.6);
+scene.add(ambient);
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(50, 80, 50);
+dirLight.castShadow = true;
+scene.add(dirLight);
+
+const dirLight2 = new THREE.DirectionalLight(0x8888cc, 0.3);
+dirLight2.position.set(-30, 40, -20);
+scene.add(dirLight2);
+
+// Grid
+const grid = new THREE.GridHelper(100, 20, 0x45475a, 0x313244);
+scene.add(grid);
+
+// Layer state
+const layers = {};
+const basePositions = { base: 0, pcb: 0, lid: 0 };
+
+const COLORS = {
+    base: 0x2563eb,
+    pcb:  0xa6e3a1,
+    lid:  0xf0f0f0
+};
+
+const DEFAULT_OPACITY = {
+    base: 0.40,
+    pcb:  1.0,
+    lid:  0.40
+};
+
+// Collision visualization
+const collisionGroup = new THREE.Group();
+collisionGroup.name = 'collisions';
+scene.add(collisionGroup);
+
+// Load STL files
+const loader = new THREE.STLLoader();
+const stlFiles = {
+    base: 'output/assembly_base.stl',
+    pcb:  'output/assembly_pcb.stl',
+    lid:  'output/assembly_lid.stl'
+};
+
+let loadedCount = 0;
+const totalFiles = Object.keys(stlFiles).length;
+
+for (const [name, file] of Object.entries(stlFiles)) {
+    loader.load(file, (geometry) => {
+        geometry.computeVertexNormals();
+        geometry.computeBoundingBox();
+        
+        const material = new THREE.MeshPhongMaterial({
+            color: COLORS[name],
+            transparent: DEFAULT_OPACITY[name] < 1.0,
+            opacity: DEFAULT_OPACITY[name],
+            side: DEFAULT_OPACITY[name] < 1.0 ? THREE.DoubleSide : THREE.FrontSide,
+            shininess: 40,
+            specular: 0x222233,
+            depthWrite: true
+        });
+        
+        const mesh = new THREE.Mesh(geometry, material);
+        
+        // STL is in build123d coords: X right, Y forward, Z up
+        // Three.js: X right, Y up, Z forward
+        // Rotate -90° around X to convert
+        mesh.rotation.x = -Math.PI / 2;
+        
+        scene.add(mesh);
+        layers[name] = mesh;
+        basePositions[name] = 0;
+        
+        loadedCount++;
+        document.getElementById('status').textContent = 
+            `Loaded ${loadedCount}/${totalFiles}: ${name}`;
+        
+        if (loadedCount === totalFiles) {
+            document.getElementById('status').textContent = 
+                'Drag to rotate • Scroll to zoom • Right-drag to pan';
+            
+            // Auto-fit camera
+            const box = new THREE.Box3();
+            for (const m of Object.values(layers)) {
+                box.expandByObject(m);
+            }
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z);
+            
+            controls.target.copy(center);
+            camera.position.set(
+                center.x + maxDim * 1.2,
+                center.y + maxDim * 0.8,
+                center.z + maxDim * 1.2
+            );
+            controls.update();
+            
+            // Auto-run collision check after models settle
+            setTimeout(runCollisionCheck, 500);
+        }
+    },
+    (xhr) => {},
+    (error) => {
+        console.error(`Error loading ${name}:`, error);
+        document.getElementById('status').textContent = `Error loading ${file}`;
+    });
+}
+
+// ===============================================================
+// COLLISION DETECTION
+// ===============================================================
+
+/**
+ * Test if a world-space point is inside a mesh using raycasting.
+ * Cast 3 axis-aligned rays; majority vote (inside = odd crossings on ≥2 axes).
+ */
+function isPointInsideMesh(point, mesh, raycaster) {
+    const directions = [
+        new THREE.Vector3(1, 0, 0),
+        new THREE.Vector3(0, 1, 0),
+        new THREE.Vector3(0, 0, 1),
+    ];
+    let insideVotes = 0;
+    for (const dir of directions) {
+        raycaster.set(point, dir);
+        const hits = raycaster.intersectObject(mesh, false);
+        if (hits.length % 2 === 1) insideVotes++;
+    }
+    return insideVotes >= 2;
+}
+
+/**
+ * Sample vertices from a mesh's geometry, transformed to world space.
+ */
+function getWorldVertices(mesh, maxSamples) {
+    mesh.updateMatrixWorld(true);
+    const pos = mesh.geometry.attributes.position;
+    const total = pos.count;
+    const step = Math.max(1, Math.floor(total / maxSamples));
+    const vertices = [];
+    
+    for (let i = 0; i < total; i += step) {
+        const v = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i));
+        v.applyMatrix4(mesh.matrixWorld);
+        vertices.push(v);
+    }
+    return vertices;
+}
+
+/**
+ * Check collisions between two meshes — returns collision points (world space).
+ */
+function checkMeshCollision(meshA, meshB, maxSamples) {
+    // Quick AABB reject
+    const boxA = new THREE.Box3().setFromObject(meshA);
+    const boxB = new THREE.Box3().setFromObject(meshB);
+    if (!boxA.intersectsBox(boxB)) return [];
+    
+    const overlap = boxA.clone().intersect(boxB);
+    const raycaster = new THREE.Raycaster();
+    const collisionPoints = [];
+    
+    // Test vertices of A inside B (within overlap region only)
+    const vertsA = getWorldVertices(meshA, maxSamples);
+    for (const v of vertsA) {
+        if (overlap.containsPoint(v) && isPointInsideMesh(v, meshB, raycaster)) {
+            collisionPoints.push(v.clone());
+        }
+    }
+    
+    // Test vertices of B inside A
+    const vertsB = getWorldVertices(meshB, maxSamples);
+    for (const v of vertsB) {
+        if (overlap.containsPoint(v) && isPointInsideMesh(v, meshA, raycaster)) {
+            collisionPoints.push(v.clone());
+        }
+    }
+    
+    return collisionPoints;
+}
+
+/**
+ * Visualize collision region as a translucent red volume with pulsing edges.
+ * Much clearer than individual sample points — shows the actual overlap zone.
+ */
+function visualizeCollisions(collisionPoints) {
+    if (collisionPoints.length === 0) return;
+    
+    // Compute bounding box of all collision points
+    const cbox = new THREE.Box3();
+    for (const p of collisionPoints) cbox.expandByPoint(p);
+    cbox.expandByScalar(0.3); // slight padding
+    
+    const size = cbox.getSize(new THREE.Vector3());
+    const center = cbox.getCenter(new THREE.Vector3());
+    
+    // Translucent red solid volume — shows the collision zone clearly
+    const solidGeo = new THREE.BoxGeometry(size.x, size.y, size.z);
+    const solidMat = new THREE.MeshBasicMaterial({
+        color: 0xff2244, transparent: true, opacity: 0.25,
+        side: THREE.DoubleSide, depthWrite: false
+    });
+    const solidMesh = new THREE.Mesh(solidGeo, solidMat);
+    solidMesh.position.copy(center);
+    collisionGroup.add(solidMesh);
+    
+    // Bright wireframe edges for contrast
+    const edgesGeo = new THREE.EdgesGeometry(solidGeo);
+    const edgesMat = new THREE.LineBasicMaterial({ color: 0xff4466, linewidth: 2 });
+    const edges = new THREE.LineSegments(edgesGeo, edgesMat);
+    edges.position.copy(center);
+    collisionGroup.add(edges);
+}
+
+function clearCollisionViz() {
+    while (collisionGroup.children.length > 0) {
+        const child = collisionGroup.children[0];
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+        collisionGroup.remove(child);
+    }
+}
+
+function toggleCollisionViz(show) {
+    collisionGroup.visible = show;
+}
+
+/** Run full collision check between all visible mesh pairs. */
+function runCollisionCheck() {
+    const btn = document.getElementById('collision-btn');
+    const results = document.getElementById('collision-results');
+    const toggleRow = document.getElementById('collision-toggle-row');
+    
+    btn.classList.add('running');
+    btn.textContent = '⏳ Checking...';
+    results.innerHTML = '<span class="collision-info">Analysing mesh intersections...</span>';
+    clearCollisionViz();
+    
+    setTimeout(() => {
+        const names = Object.keys(layers).filter(n => layers[n] && layers[n].visible);
+        const pairs = [];
+        for (let i = 0; i < names.length; i++) {
+            for (let j = i + 1; j < names.length; j++) {
+                pairs.push([names[i], names[j]]);
+            }
+        }
+        
+        const SAMPLES = 3000;
+        let totalCollisions = 0;
+        let html = '';
+        
+        for (const [a, b] of pairs) {
+            const points = checkMeshCollision(layers[a], layers[b], SAMPLES);
+            const label = `${a} ↔ ${b}`;
+            
+            if (points.length > 0) {
+                totalCollisions += points.length;
+                visualizeCollisions(points);
+                
+                const cbox = new THREE.Box3();
+                for (const p of points) cbox.expandByPoint(p);
+                const size = cbox.getSize(new THREE.Vector3());
+                const center = cbox.getCenter(new THREE.Vector3());
+                
+                html += `<div class="collision-warn">⚠️ ${label}: ${points.length} samples</div>`;
+                html += `<div class="collision-info" style="padding-left:18px;">`;
+                html += `Region: ${size.x.toFixed(1)}×${size.y.toFixed(1)}×${size.z.toFixed(1)}mm `;
+                html += `at (${center.x.toFixed(1)}, ${center.y.toFixed(1)}, ${center.z.toFixed(1)})`;
+                html += `</div>`;
+            } else {
+                html += `<div class="collision-ok">✅ ${label}: clear</div>`;
+            }
+        }
+        
+        if (totalCollisions === 0) {
+            html = '<div class="collision-ok" style="font-weight:600;">✅ No collisions detected</div>' + html;
+            toggleRow.style.display = 'none';
+        } else {
+            html = `<div class="collision-warn" style="font-weight:600;">⚠️ ${totalCollisions} collision samples</div>` + html;
+            toggleRow.style.display = 'flex';
+        }
+        
+        results.innerHTML = html;
+        btn.classList.remove('running');
+        btn.textContent = '🔍 Check Collisions';
+    }, 50);
+}
+
+// ===============================================================
+// LAYER CONTROLS
+// ===============================================================
+
+function toggleLayer(name) {
+    if (!layers[name]) return;
+    const mesh = layers[name];
+    mesh.visible = !mesh.visible;
+    const toggle = document.getElementById(`toggle-${name}`);
+    if (mesh.visible) {
+        toggle.classList.add('checked');
+        toggle.textContent = '✓';
+    } else {
+        toggle.classList.remove('checked');
+        toggle.textContent = '';
+    }
+}
+
+function setOpacity(name, value) {
+    if (!layers[name]) return;
+    const opacity = value / 100;
+    const mat = layers[name].material;
+    mat.opacity = opacity;
+    mat.transparent = opacity < 1.0;
+    mat.depthWrite = true;
+    mat.side = opacity < 1.0 ? THREE.DoubleSide : THREE.FrontSide;
+    mat.needsUpdate = true;
+}
+
+function setExplode(value) {
+    const factor = value / 100;
+    const maxExplode = 25;
+    
+    if (layers.lid) {
+        layers.lid.position.y = factor * maxExplode;
+    }
+    if (layers.base) {
+        layers.base.position.y = -factor * maxExplode * 0.3;
+    }
+    
+    // Clear collision viz when exploding — positions have changed
+    if (factor > 0) {
+        clearCollisionViz();
+        document.getElementById('collision-results').innerHTML = 
+            '<span class="collision-info">Set explode to 0 for accurate collision check</span>';
+    }
+}
+
+// Animation loop
+function animate() {
+    requestAnimationFrame(animate);
+    controls.update();
+    renderer.sortObjects = true;
+    renderer.render(scene, camera);
+}
+animate();
+
+// Handle resize
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
